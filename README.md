@@ -1,6 +1,6 @@
 # KTOS MCP Server (`ktos-mcp`)
 
-Go stdio [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for controlling a KC908 running KTOS custom firmware over USB 3.0. It exposes 36 structured MCP tools for spectrum analysis, vector signal analysis (VSA), software GPS L1 reception/tracking, DRM30/DRM+ digital broadcast decoding, receiver & signal-source control, live telemetry, SSTV/SD image transfer, and sandboxed `.kcapp` deployment/debugging, plus one-shot CLI flags for diagnostics and app development.
+Go stdio [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for controlling a KC908 running KTOS custom firmware over USB 3.0. It exposes 36 structured MCP tools for spectrum analysis, vector signal analysis (VSA), software GPS L1 reception/tracking, DRM30/DRM+ digital broadcast decoding, receiver & signal-source control, live telemetry, SSTV/SD image transfer, and sandboxed `.kcapp` deployment/debugging, plus one-shot CLI flags for diagnostics/app development and a built-in Wireshark `extcap` live protocol capture mode (Wi-Fi, Bluetooth, Zigbee, LoRa).
 
 [简体中文](README.zh-CN.md)
 
@@ -74,6 +74,42 @@ ktos-mcp.exe -app-upload sat_tracker.kcapp -app-run -app-tail
 ktos-mcp.exe -app-stop
 ```
 
+## Wireshark Extcap & Live Packet Capture
+
+`ktos-mcp` also acts as a cross-platform Wireshark `extcap` plugin and CLI packet capture tool, streaming live PCAP/PCAPNG frames from the device's hardware-accelerated protocol analyzers over USB3 (`KTOS_PCAP`):
+
+| Capture Interface | Protocol Analyzer | Format | Wireshark DLT / LinkType |
+| --- | --- | --- | --- |
+| `kc908-auto` | Attach active on-device analyzer | Auto | Auto-detected |
+| `kc908-wifi` | Wi-Fi 802.11 DSSS/CCK + OFDM/HT20 | PCAP | `127` (`LINKTYPE_IEEE802_11_RADIOTAP`) |
+| `kc908-bt` | Bluetooth BLE 1M/2M/Coded + BR/EDR | PCAPNG (dual IDB) | `256` (`BLUETOOTH_LE_LL_WITH_PHDR`) / `255` (`BLUETOOTH_BREDR_BB`) |
+| `kc908-zigbee` | Zigbee / IEEE 802.15.4 / Thread | PCAPNG | `283` (`LINKTYPE_IEEE802_15_4_TAP`) |
+| `kc908-lora` | LoRa / LoRaWAN / Meshtastic | PCAP | `270` (`LINKTYPE_LORATAP`) |
+
+### Installing into Wireshark
+
+1. Switch the KC908 to **Custom System → Remote → MCP Mode** over USB3.
+2. Copy `ktos-mcp` and the matching-architecture SDK library into Wireshark's `extcap` folder:
+   - **Windows**: Copy `ktos-mcp.exe`, `kcsdr.dll`, and `FTD3XX.dll` into your Personal Extcap path (`%APPDATA%\Wireshark\extcap`) or global `C:\Program Files\Wireshark\extcap`.
+   - **Linux**: Copy `ktos-mcp` and `libkcsdr.so` into `~/.local/lib/wireshark/extcap/` (or symlink `ktos-mcp` there while keeping `libkcsdr.so` beside the real binary), ensure `chmod +x ktos-mcp`, and install `99-kc908-ft601.rules`.
+3. Restart Wireshark (or press `F5` to refresh interfaces). Five `KC908 ... Analyzer` interfaces appear; click the gear icon to configure channel, band/region, channel lock, and exit behavior, or double-click to start capturing.
+
+### CLI & `tshark` Pipe Examples
+
+```sh
+# List Wireshark extcap interfaces
+./ktos-mcp --extcap-interfaces
+
+# Stream live Zigbee channel 15 frames directly into tshark
+./ktos-mcp --capture --extcap-interface=kc908-zigbee --channel=15 --lock-channel --stdout | tshark -i -
+
+# Capture 30 seconds of Wi-Fi channel 6 traffic to a standard .pcap file
+./ktos-mcp --capture --extcap-interface=kc908-wifi --channel=6 --lock-channel --duration-sec=30 --out wifi_ch6.pcap
+
+# Attach to whichever protocol analyzer is already running on the device
+./ktos-mcp --capture --extcap-interface=kc908-auto --out active.pcapng
+```
+
 ## Available MCP Tools (36)
 
 | Category | Tools |
@@ -97,11 +133,16 @@ ktos-mcp.exe -app-stop
 ├── cmd/
 │   └── ktos-mcp/
 │       ├── main.go                  # Entry point, CLI flags, and KCApp console tailer
+│       ├── extcap.go                # Wireshark extcap & CLI PCAP/PCAPNG capture mode
+│       ├── extcap_sink_*.go         # Platform FIFO / named pipe / file capture sinks
+│       ├── extcap_test.go           # Extcap CLI and packet streaming unit tests
 │       ├── signals_*.go             # Platform shutdown signal list (SIGINT / SIGTERM)
 │       └── version.go               # Server and binary version constant
 ├── internal/
 │   ├── device/
 │   │   ├── device.go                # Device interfaces, thread-safe wrapper, JSON envelope & parameter codec
+│   │   ├── pcap.go                  # PCAP/PCAPNG streaming types and helper interface
+│   │   ├── pcap_test.go             # PCAP helper unit tests
 │   │   ├── native_windows.go        # Windows amd64 kcsdr.dll syscall bridge
 │   │   ├── native_linux.go          # Linux cgo dlopen/dlsym libkcsdr.so bridge
 │   │   ├── native_linux_test.go     # Linux native SDK load and integration tests

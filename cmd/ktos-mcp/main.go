@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // Command ktos-mcp runs the stdio Model Context Protocol (MCP) server for the
-// KC908 KTOS firmware, and provides one-shot diagnostic and KCApp CLI sub-modes
-// over USB 3.0.
+// KC908 KTOS firmware, provides one-shot diagnostic and KCApp CLI sub-modes,
+// and implements the Wireshark extcap real-time protocol capture bridge over USB 3.0.
 package main
 
 import (
@@ -28,25 +28,90 @@ func main() {
 	os.Exit(run())
 }
 
+func resolveDefaultSDKPath() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return device.DefaultSDKName()
+	}
+	sdkName := device.DefaultSDKName()
+	candidate := filepath.Join(filepath.Dir(exe), sdkName)
+	if _, err := os.Stat(candidate); err == nil {
+		return candidate
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		resolvedCandidate := filepath.Join(filepath.Dir(resolved), sdkName)
+		if _, err := os.Stat(resolvedCandidate); err == nil {
+			return resolvedCandidate
+		}
+	}
+	return candidate
+}
+
 func run() int {
-	exe, _ := os.Executable()
-	defaultSDK := filepath.Join(filepath.Dir(exe), device.DefaultSDKName())
+	defaultSDK := resolveDefaultSDKPath()
 
 	sdkPath := flag.String("sdk", defaultSDK, fmt.Sprintf("Path to KTOS SDK (%s)", device.DefaultSDKName()))
 	deviceIndex := flag.Uint("device", 0, "FT601 device index")
+	extcapDeviceIndex := flag.Uint("device-index", 0, "FT601 device index (Wireshark extcap alias)")
 	command := flag.String("command", "", "Execute one SDK command and exit (diagnostic CLI)")
 	appUpload := flag.String("app-upload", "", "Upload a local .kcapp module over USB3")
 	appName := flag.String("app-name", "", "Target .kcapp filename on SD /apps/ (default: basename of -app-upload)")
 	appRun := flag.Bool("app-run", false, "Launch -app-name (or uploaded app) in the device KCApp sandbox")
 	appTail := flag.Bool("app-tail", false, "Stream guest KC_CONSOLE debug output until app exits or Ctrl-C")
 	appStop := flag.Bool("app-stop", false, "Stop any active foreground KCApp and exit")
+
+	// Wireshark extcap & protocol analyzer capture CLI flags.
+	extcapInterfaces := flag.Bool("extcap-interfaces", false, "List KC908 Wireshark extcap capture interfaces")
+	extcapDLTs := flag.Bool("extcap-dlts", false, "List Wireshark DLT link-layer types for --extcap-interface")
+	extcapConfig := flag.Bool("extcap-config", false, "List Wireshark extcap configuration options for --extcap-interface")
+	extcapCapture := flag.Bool("capture", false, "Start live protocol analyzer PCAP/PCAPNG capture over USB3")
+	_ = flag.String("extcap-version", "", "Wireshark extcap host version (ignored)")
+	_ = flag.String("extcap-capture-filter", "", "Wireshark extcap capture filter (ignored)")
+	extcapInterface := flag.String("extcap-interface", "kc908-auto", "Wireshark extcap interface (kc908-auto|kc908-wifi|kc908-bt|kc908-zigbee|kc908-lora)")
+	extcapFIFO := flag.String("fifo", "", "Capture output FIFO / Windows named pipe path")
+	extcapOut := flag.String("out", "", "Capture output .pcap/.pcapng file path")
+	extcapStdout := flag.Bool("stdout", false, "Write raw PCAP/PCAPNG stream to stdout (for piping to tshark)")
+	extcapChannel := flag.Uint("channel", 0, "Protocol analyzer channel or LoRa bank index (0 = default)")
+	extcapBandRegion := flag.Uint("band-region", 0, "Protocol analyzer band, region, or scan mode")
+	extcapLockChannel := flag.Bool("lock-channel", false, "Lock protocol analyzer to a single channel")
+	extcapStopOnExit := flag.Bool("stop-on-exit", true, "Stop device protocol analyzer on exit if auto-launched")
+	extcapDurationSec := flag.Uint("duration-sec", 0, "Optional capture duration limit in seconds (0 = unlimited)")
+	extcapMaxBytes := flag.Uint64("max-bytes", 0, "Optional capture byte limit (0 = unlimited)")
+
 	flag.Parse()
 
-	dev := device.NewLocked(*sdkPath, uint32(*deviceIndex))
+	idx := *deviceIndex
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "device-index" {
+			idx = *extcapDeviceIndex
+		}
+	})
+
+	dev := device.NewLocked(*sdkPath, uint32(idx))
 	defer dev.Close()
 
 	ctx, stop := signal.NotifyContext(context.Background(), shutdownSignals()...)
 	defer stop()
+
+	extcapOpt := extcapOptions{
+		interfaces:  *extcapInterfaces,
+		dlts:        *extcapDLTs,
+		config:      *extcapConfig,
+		capture:     *extcapCapture,
+		iface:       *extcapInterface,
+		fifo:        *extcapFIFO,
+		outFile:     *extcapOut,
+		useStdout:   *extcapStdout,
+		channel:     uint32(*extcapChannel),
+		bandRegion:  uint32(*extcapBandRegion),
+		lockChannel: *extcapLockChannel,
+		stopOnExit:  *extcapStopOnExit,
+		durationSec: uint32(*extcapDurationSec),
+		maxBytes:    *extcapMaxBytes,
+	}
+	if extcapOpt.active() {
+		return runExtcap(ctx, dev, extcapOpt, os.Stdout, os.Stderr)
+	}
 
 	if *appStop {
 		resp, err := dev.Call(ctx, "app_stop")

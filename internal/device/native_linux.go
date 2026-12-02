@@ -19,12 +19,55 @@ typedef int (*ktos_rpc_fn)(void *, const char *, char *, uint32_t, uint32_t *);
 typedef int (*ktos_image_request_fn)(void *, const void *, uint32_t, void *, uint32_t, uint32_t *);
 
 typedef struct {
-	void                 *lib;
-	ktos_open_fn          open_fn;
-	ktos_close_fn         close_fn;
-	ktos_error_fn         error_fn;
-	ktos_rpc_fn           rpc_fn;
-	ktos_image_request_fn image_fn;
+	uint32_t protocol;
+	uint32_t flags;
+	uint32_t channel;
+	uint32_t band_region;
+} ktos_pcap_start_config_c;
+
+typedef struct {
+	uint32_t protocol;
+	uint32_t format;
+	uint32_t state;
+	uint32_t linktype;
+	uint32_t session_id;
+	uint32_t available_mask;
+	uint32_t current_channel;
+	uint32_t flags;
+	uint64_t frames_pushed;
+	uint64_t frames_dropped;
+	uint32_t queued_bytes;
+	int32_t  last_error;
+} ktos_pcap_status_info_c;
+
+typedef struct {
+	uint32_t protocol;
+	uint32_t format;
+	uint32_t state;
+	uint32_t session_id;
+	uint32_t flags;
+	uint32_t frames_dropped;
+	uint32_t queued_bytes_after;
+} ktos_pcap_pull_info_c;
+
+typedef int (*ktos_pcap_status_fn)(void *, ktos_pcap_status_info_c *);
+typedef int (*ktos_pcap_start_fn)(void *, const ktos_pcap_start_config_c *, ktos_pcap_status_info_c *);
+typedef int (*ktos_pcap_stop_fn)(void *, uint32_t, uint32_t, ktos_pcap_status_info_c *);
+typedef int (*ktos_pcap_set_channel_fn)(void *, uint32_t, uint32_t, uint32_t, ktos_pcap_status_info_c *);
+typedef int (*ktos_pcap_pull_fn)(void *, uint32_t, void *, uint32_t, uint32_t *, ktos_pcap_pull_info_c *);
+
+typedef struct {
+	void                    *lib;
+	ktos_open_fn             open_fn;
+	ktos_close_fn            close_fn;
+	ktos_error_fn            error_fn;
+	ktos_rpc_fn              rpc_fn;
+	ktos_image_request_fn    image_fn;
+	ktos_pcap_status_fn      pcap_status_fn;
+	ktos_pcap_start_fn       pcap_start_fn;
+	ktos_pcap_stop_fn        pcap_stop_fn;
+	ktos_pcap_set_channel_fn pcap_set_channel_fn;
+	ktos_pcap_pull_fn        pcap_pull_fn;
 } ktos_linux_api;
 
 static const char *ktos_linux_load(const char *path, ktos_linux_api *api) {
@@ -34,11 +77,16 @@ static const char *ktos_linux_load(const char *path, ktos_linux_api *api) {
 		const char *err = dlerror();
 		return err ? err : "dlopen failed";
 	}
-	api->open_fn  = (ktos_open_fn)dlsym(api->lib, "ktos_open");
-	api->close_fn = (ktos_close_fn)dlsym(api->lib, "ktos_close");
-	api->error_fn = (ktos_error_fn)dlsym(api->lib, "ktos_error");
-	api->rpc_fn   = (ktos_rpc_fn)dlsym(api->lib, "ktos_rpc");
-	api->image_fn = (ktos_image_request_fn)dlsym(api->lib, "ktos_image_request");
+	api->open_fn             = (ktos_open_fn)dlsym(api->lib, "ktos_open");
+	api->close_fn            = (ktos_close_fn)dlsym(api->lib, "ktos_close");
+	api->error_fn            = (ktos_error_fn)dlsym(api->lib, "ktos_error");
+	api->rpc_fn              = (ktos_rpc_fn)dlsym(api->lib, "ktos_rpc");
+	api->image_fn            = (ktos_image_request_fn)dlsym(api->lib, "ktos_image_request");
+	api->pcap_status_fn      = (ktos_pcap_status_fn)dlsym(api->lib, "ktos_pcap_status");
+	api->pcap_start_fn       = (ktos_pcap_start_fn)dlsym(api->lib, "ktos_pcap_start");
+	api->pcap_stop_fn        = (ktos_pcap_stop_fn)dlsym(api->lib, "ktos_pcap_stop");
+	api->pcap_set_channel_fn = (ktos_pcap_set_channel_fn)dlsym(api->lib, "ktos_pcap_set_channel");
+	api->pcap_pull_fn        = (ktos_pcap_pull_fn)dlsym(api->lib, "ktos_pcap_pull");
 	if (!api->open_fn || !api->close_fn || !api->error_fn || !api->rpc_fn) {
 		dlclose(api->lib);
 		api->lib = NULL;
@@ -88,6 +136,39 @@ static int ktos_linux_has_image(const ktos_linux_api *api) {
 static int ktos_linux_image(const ktos_linux_api *api, uintptr_t handle, const void *req,
                             uint32_t req_len, void *resp, uint32_t resp_cap, uint32_t *actual) {
 	return api->image_fn((void *)handle, req, req_len, resp, resp_cap, actual);
+}
+
+static int ktos_linux_has_pcap(const ktos_linux_api *api) {
+	return api && api->pcap_status_fn && api->pcap_start_fn && api->pcap_stop_fn &&
+	       api->pcap_set_channel_fn && api->pcap_pull_fn;
+}
+
+static int ktos_linux_pcap_status(const ktos_linux_api *api, uintptr_t handle,
+                                  ktos_pcap_status_info_c *out) {
+	return api->pcap_status_fn((void *)handle, out);
+}
+
+static int ktos_linux_pcap_start(const ktos_linux_api *api, uintptr_t handle,
+                                 const ktos_pcap_start_config_c *cfg,
+                                 ktos_pcap_status_info_c *out) {
+	return api->pcap_start_fn((void *)handle, cfg, out);
+}
+
+static int ktos_linux_pcap_stop(const ktos_linux_api *api, uintptr_t handle, uint32_t session_id,
+                                uint32_t stop_flags, ktos_pcap_status_info_c *out) {
+	return api->pcap_stop_fn((void *)handle, session_id, stop_flags, out);
+}
+
+static int ktos_linux_pcap_set_channel(const ktos_linux_api *api, uintptr_t handle,
+                                       uint32_t channel, uint32_t band_region,
+                                       uint32_t lock_channel, ktos_pcap_status_info_c *out) {
+	return api->pcap_set_channel_fn((void *)handle, channel, band_region, lock_channel, out);
+}
+
+static int ktos_linux_pcap_pull(const ktos_linux_api *api, uintptr_t handle, uint32_t session_id,
+                                void *buf, uint32_t cap, uint32_t *actual,
+                                ktos_pcap_pull_info_c *info) {
+	return api->pcap_pull_fn((void *)handle, session_id, buf, cap, actual, info);
 }
 */
 import "C"
@@ -246,4 +327,115 @@ func (d *nativeDevice) imageCall(request []byte) ([]byte, error) {
 		return nil, fmt.Errorf("invalid image response length")
 	}
 	return response[:uint32(actual)], nil
+}
+
+func pcapStatusFromC(c C.ktos_pcap_status_info_c) PcapStatusInfo {
+	return PcapStatusInfo{
+		Protocol:       uint32(c.protocol),
+		Format:         uint32(c.format),
+		State:          uint32(c.state),
+		Linktype:       uint32(c.linktype),
+		SessionID:      uint32(c.session_id),
+		AvailableMask:  uint32(c.available_mask),
+		CurrentChannel: uint32(c.current_channel),
+		Flags:          uint32(c.flags),
+		FramesPushed:   uint64(c.frames_pushed),
+		FramesDropped:  uint64(c.frames_dropped),
+		QueuedBytes:    uint32(c.queued_bytes),
+		LastError:      int32(c.last_error),
+	}
+}
+
+func (d *nativeDevice) pcapStatus() (PcapStatusInfo, error) {
+	if C.ktos_linux_has_pcap(d.api) == 0 {
+		return PcapStatusInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later")
+	}
+	var out C.ktos_pcap_status_info_c
+	code := C.ktos_linux_pcap_status(d.api, d.handle, &out)
+	if int32(code) != 0 {
+		return PcapStatusInfo{}, fmt.Errorf("pcap status SDK %d: %s", int32(code), readNativeError(d.api, d.handle))
+	}
+	return pcapStatusFromC(out), nil
+}
+
+func (d *nativeDevice) pcapStart(cfg PcapStartConfig) (PcapStatusInfo, error) {
+	if C.ktos_linux_has_pcap(d.api) == 0 {
+		return PcapStatusInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later")
+	}
+	cCfg := C.ktos_pcap_start_config_c{
+		protocol:    C.uint32_t(cfg.Protocol),
+		flags:       C.uint32_t(cfg.Flags),
+		channel:     C.uint32_t(cfg.Channel),
+		band_region: C.uint32_t(cfg.BandRegion),
+	}
+	var out C.ktos_pcap_status_info_c
+	code := C.ktos_linux_pcap_start(d.api, d.handle, &cCfg, &out)
+	if int32(code) != 0 {
+		return PcapStatusInfo{}, fmt.Errorf("pcap start SDK %d: %s", int32(code), readNativeError(d.api, d.handle))
+	}
+	return pcapStatusFromC(out), nil
+}
+
+func (d *nativeDevice) pcapStop(sessionID uint32, stopFlags uint32) (PcapStatusInfo, error) {
+	if C.ktos_linux_has_pcap(d.api) == 0 {
+		return PcapStatusInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later")
+	}
+	var out C.ktos_pcap_status_info_c
+	code := C.ktos_linux_pcap_stop(d.api, d.handle, C.uint32_t(sessionID), C.uint32_t(stopFlags), &out)
+	if int32(code) != 0 {
+		return PcapStatusInfo{}, fmt.Errorf("pcap stop SDK %d: %s", int32(code), readNativeError(d.api, d.handle))
+	}
+	return pcapStatusFromC(out), nil
+}
+
+func (d *nativeDevice) pcapSetChannel(channel, bandRegion, lockChannel uint32) (PcapStatusInfo, error) {
+	if C.ktos_linux_has_pcap(d.api) == 0 {
+		return PcapStatusInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later")
+	}
+	var out C.ktos_pcap_status_info_c
+	code := C.ktos_linux_pcap_set_channel(
+		d.api,
+		d.handle,
+		C.uint32_t(channel),
+		C.uint32_t(bandRegion),
+		C.uint32_t(lockChannel),
+		&out,
+	)
+	if int32(code) != 0 {
+		return PcapStatusInfo{}, fmt.Errorf("pcap set channel SDK %d: %s", int32(code), readNativeError(d.api, d.handle))
+	}
+	return pcapStatusFromC(out), nil
+}
+
+func (d *nativeDevice) pcapPull(sessionID uint32, buf []byte) (int, PcapPullInfo, error) {
+	if C.ktos_linux_has_pcap(d.api) == 0 {
+		return 0, PcapPullInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later")
+	}
+	var actual C.uint32_t
+	var cInfo C.ktos_pcap_pull_info_c
+	code := C.ktos_linux_pcap_pull(
+		d.api,
+		d.handle,
+		C.uint32_t(sessionID),
+		unsafe.Pointer(&buf[0]),
+		C.uint32_t(len(buf)),
+		&actual,
+		&cInfo,
+	)
+	if int32(code) != 0 {
+		return 0, PcapPullInfo{}, fmt.Errorf("pcap pull SDK %d: %s", int32(code), readNativeError(d.api, d.handle))
+	}
+	if int(actual) > len(buf) {
+		return 0, PcapPullInfo{}, fmt.Errorf("invalid pcap pull size %d", uint32(actual))
+	}
+	info := PcapPullInfo{
+		Protocol:         uint32(cInfo.protocol),
+		Format:           uint32(cInfo.format),
+		State:            uint32(cInfo.state),
+		SessionID:        uint32(cInfo.session_id),
+		Flags:            uint32(cInfo.flags),
+		FramesDropped:    uint32(cInfo.frames_dropped),
+		QueuedBytesAfter: uint32(cInfo.queued_bytes_after),
+	}
+	return int(actual), info, nil
 }

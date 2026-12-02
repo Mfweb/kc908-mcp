@@ -25,3 +25,23 @@ func (*nativeDevice) close() {}
 func (*nativeDevice) imageCall([]byte) ([]byte, error) {
 	return nil, fmt.Errorf("USB transport unavailable")
 }
+
+func (*nativeDevice) pcapStatus() (PcapStatusInfo, error) {
+	return PcapStatusInfo{}, fmt.Errorf("USB transport unavailable")
+}
+
+func (*nativeDevice) pcapStart(PcapStartConfig) (PcapStatusInfo, error) {
+	return PcapStatusInfo{}, fmt.Errorf("USB transport unavailable")
+}
+
+func (*nativeDevice) pcapStop(uint32, uint32) (PcapStatusInfo, error) {
+	return PcapStatusInfo{}, fmt.Errorf("USB transport unavailable")
+}
+
+func (*nativeDevice) pcapSetChannel(uint32, uint32, uint32) (PcapStatusInfo, error) {
+	return PcapStatusInfo{}, fmt.Errorf("USB transport unavailable")
+}
+
+func (*nativeDevice) pcapPull(uint32, []byte) (int, PcapPullInfo, error) {
+	return 0, PcapPullInfo{}, fmt.Errorf("USB transport unavailable")
+}

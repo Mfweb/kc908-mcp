@@ -83,4 +83,59 @@ func TestLinuxNativeSDK(t *testing.T) {
 	if raw, err := dev.Call(ctx, "capabilities"); err != nil || !strings.Contains(string(raw), `"ok":true`) {
 		t.Fatalf("recovery after failure failed: raw=%s err=%v", raw, err)
 	}
+
+	// Real-time protocol analyzer PCAP/PCAPNG streaming across all 4 protocols.
+	cases := []struct {
+		name    string
+		proto   uint32
+		ch      uint32
+		fmtWant uint32
+		dltWant uint32
+		magic   []byte
+	}{
+		{"wifi", PcapProtoWiFi, 6, PcapFmtPCAP, PcapDLTIEEE80211Radiotap, []byte{0xd4, 0xc3, 0xb2, 0xa1}},
+		{"lora", PcapProtoLoRa, 2, PcapFmtPCAP, PcapDLTLoRaTap, []byte{0xd4, 0xc3, 0xb2, 0xa1}},
+		{"bt", PcapProtoBT, 37, PcapFmtPCAPNG, PcapDLTBluetoothLEPHDR, []byte{0x0a, 0x0d, 0x0d, 0x0a}},
+		{"zigbee", PcapProtoZigbee, 15, PcapFmtPCAPNG, PcapDLTIEEE802154TAP, []byte{0x0a, 0x0d, 0x0d, 0x0a}},
+	}
+
+	buf := make([]byte, PcapPullMaxPayload)
+	for _, tc := range cases {
+		t.Run("pcap_"+tc.name, func(t *testing.T) {
+			st, err := dev.PcapStart(ctx, PcapStartConfig{
+				Protocol: tc.proto,
+				Flags:    PcapStartIncludeHeader | PcapStartAutoLaunch | PcapStartLockChannel,
+				Channel:  tc.ch,
+			})
+			if err != nil {
+				t.Fatalf("PcapStart(%s) failed: %v", tc.name, err)
+			}
+			if st.Protocol != tc.proto || st.Format != tc.fmtWant || st.Linktype != tc.dltWant || st.SessionID == 0 {
+				t.Fatalf("PcapStart(%s) unexpected status: %+v", tc.name, st)
+			}
+
+			stCh, err := dev.PcapSetChannel(ctx, tc.ch+1, 0, 1)
+			if err != nil || stCh.CurrentChannel != tc.ch+1 {
+				t.Fatalf("PcapSetChannel(%s) failed: st=%+v err=%v", tc.name, stCh, err)
+			}
+
+			cur, err := dev.PcapStatus(ctx)
+			if err != nil || cur.SessionID != st.SessionID || cur.State != PcapStateStreaming {
+				t.Fatalf("PcapStatus(%s) failed: st=%+v err=%v", tc.name, cur, err)
+			}
+
+			n, info, err := dev.PcapPull(ctx, st.SessionID, buf)
+			if err != nil || n < 24 || !bytes.Equal(buf[:4], tc.magic) {
+				t.Fatalf("PcapPull(%s) failed: n=%d info=%+v err=%v", tc.name, n, info, err)
+			}
+			if info.Protocol != tc.proto || info.Format != tc.fmtWant {
+				t.Fatalf("PcapPull(%s) unexpected info: %+v", tc.name, info)
+			}
+
+			stopped, err := dev.PcapStop(ctx, st.SessionID, PcapStopAnalyzerIfAuto)
+			if err != nil || stopped.State != PcapStateIdle {
+				t.Fatalf("PcapStop(%s) failed: st=%+v err=%v", tc.name, stopped, err)
+			}
+		})
+	}
 }

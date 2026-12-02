@@ -18,11 +18,16 @@ import (
 const sdkResponseCapacity = 65537
 
 type nativeDevice struct {
-	dll       *syscall.DLL
-	handle    uintptr
-	rpc       *syscall.Proc
-	closeProc *syscall.Proc
-	errorProc *syscall.Proc
+	dll                *syscall.DLL
+	handle             uintptr
+	rpc                *syscall.Proc
+	closeProc          *syscall.Proc
+	errorProc          *syscall.Proc
+	pcapStatusProc     *syscall.Proc
+	pcapStartProc      *syscall.Proc
+	pcapStopProc       *syscall.Proc
+	pcapSetChannelProc *syscall.Proc
+	pcapPullProc       *syscall.Proc
 }
 
 func openNative(path string, index uint32) (*nativeDevice, error) {
@@ -142,4 +147,125 @@ func (d *nativeDevice) imageCall(request []byte) ([]byte, error) {
 		return nil, fmt.Errorf("invalid image response length")
 	}
 	return response[:actual], nil
+}
+
+func (d *nativeDevice) ensurePcapProcs() error {
+	if d.pcapStatusProc != nil {
+		return nil
+	}
+	var err error
+	statusProc, err := d.dll.FindProc("ktos_pcap_status")
+	if err != nil {
+		return fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later: %w", err)
+	}
+	startProc, err := d.dll.FindProc("ktos_pcap_start")
+	if err != nil {
+		return fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later: %w", err)
+	}
+	stopProc, err := d.dll.FindProc("ktos_pcap_stop")
+	if err != nil {
+		return fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later: %w", err)
+	}
+	setChProc, err := d.dll.FindProc("ktos_pcap_set_channel")
+	if err != nil {
+		return fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later: %w", err)
+	}
+	pullProc, err := d.dll.FindProc("ktos_pcap_pull")
+	if err != nil {
+		return fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later: %w", err)
+	}
+	d.pcapStatusProc = statusProc
+	d.pcapStartProc = startProc
+	d.pcapStopProc = stopProc
+	d.pcapSetChannelProc = setChProc
+	d.pcapPullProc = pullProc
+	return nil
+}
+
+func (d *nativeDevice) pcapStatus() (PcapStatusInfo, error) {
+	if err := d.ensurePcapProcs(); err != nil {
+		return PcapStatusInfo{}, err
+	}
+	var out PcapStatusInfo
+	code, _, _ := d.pcapStatusProc.Call(d.handle, uintptr(unsafe.Pointer(&out)))
+	if int32(code) != 0 {
+		return PcapStatusInfo{}, fmt.Errorf("pcap status SDK %d: %s", int32(code), readNativeError(d.errorProc, d.handle))
+	}
+	return out, nil
+}
+
+func (d *nativeDevice) pcapStart(cfg PcapStartConfig) (PcapStatusInfo, error) {
+	if err := d.ensurePcapProcs(); err != nil {
+		return PcapStatusInfo{}, err
+	}
+	var out PcapStatusInfo
+	code, _, _ := d.pcapStartProc.Call(
+		d.handle,
+		uintptr(unsafe.Pointer(&cfg)),
+		uintptr(unsafe.Pointer(&out)),
+	)
+	runtime.KeepAlive(&cfg)
+	if int32(code) != 0 {
+		return PcapStatusInfo{}, fmt.Errorf("pcap start SDK %d: %s", int32(code), readNativeError(d.errorProc, d.handle))
+	}
+	return out, nil
+}
+
+func (d *nativeDevice) pcapStop(sessionID uint32, stopFlags uint32) (PcapStatusInfo, error) {
+	if err := d.ensurePcapProcs(); err != nil {
+		return PcapStatusInfo{}, err
+	}
+	var out PcapStatusInfo
+	code, _, _ := d.pcapStopProc.Call(
+		d.handle,
+		uintptr(sessionID),
+		uintptr(stopFlags),
+		uintptr(unsafe.Pointer(&out)),
+	)
+	if int32(code) != 0 {
+		return PcapStatusInfo{}, fmt.Errorf("pcap stop SDK %d: %s", int32(code), readNativeError(d.errorProc, d.handle))
+	}
+	return out, nil
+}
+
+func (d *nativeDevice) pcapSetChannel(channel, bandRegion, lockChannel uint32) (PcapStatusInfo, error) {
+	if err := d.ensurePcapProcs(); err != nil {
+		return PcapStatusInfo{}, err
+	}
+	var out PcapStatusInfo
+	code, _, _ := d.pcapSetChannelProc.Call(
+		d.handle,
+		uintptr(channel),
+		uintptr(bandRegion),
+		uintptr(lockChannel),
+		uintptr(unsafe.Pointer(&out)),
+	)
+	if int32(code) != 0 {
+		return PcapStatusInfo{}, fmt.Errorf("pcap set channel SDK %d: %s", int32(code), readNativeError(d.errorProc, d.handle))
+	}
+	return out, nil
+}
+
+func (d *nativeDevice) pcapPull(sessionID uint32, buf []byte) (int, PcapPullInfo, error) {
+	if err := d.ensurePcapProcs(); err != nil {
+		return 0, PcapPullInfo{}, err
+	}
+	var actual uint32
+	var info PcapPullInfo
+	code, _, _ := d.pcapPullProc.Call(
+		d.handle,
+		uintptr(sessionID),
+		uintptr(unsafe.Pointer(&buf[0])),
+		uintptr(len(buf)),
+		uintptr(unsafe.Pointer(&actual)),
+		uintptr(unsafe.Pointer(&info)),
+	)
+	runtime.KeepAlive(buf)
+	if int32(code) != 0 {
+		return 0, PcapPullInfo{}, fmt.Errorf("pcap pull SDK %d: %s", int32(code), readNativeError(d.errorProc, d.handle))
+	}
+	if int(actual) > len(buf) {
+		return 0, PcapPullInfo{}, fmt.Errorf("invalid pcap pull size %d", actual)
+	}
+	return int(actual), info, nil
 }

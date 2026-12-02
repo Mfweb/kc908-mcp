@@ -1,6 +1,6 @@
 # KTOS MCP 服务（`ktos-mcp`）
 
-基于 Go 编写的 stdio [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) 服务，用于通过 USB 3.0 控制运行 KTOS 自制固件的 KC908 仪器。共提供 36 个结构化 MCP 工具，涵盖频谱仪、调制分析（VSA）、软件 GPS L1 接收与轨迹、DRM30/DRM+ 数字广播解码、接收机、信号源、实时遥测、SD/SSTV 图片传输以及 `.kcapp` 沙盒应用部署与调试，同时支持命令行诊断与一键调试模式。
+基于 Go 编写的 stdio [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) 服务，用于通过 USB 3.0 控制运行 KTOS 自制固件的 KC908 仪器。共提供 36 个结构化 MCP 工具，涵盖频谱仪、调制分析（VSA）、软件 GPS L1 接收与轨迹、DRM30/DRM+ 数字广播解码、接收机、信号源、实时遥测、SD/SSTV 图片传输以及 `.kcapp` 沙盒应用部署与调试，同时支持命令行诊断、KCApp 一键调试以及内置跨平台 Wireshark `extcap` 实时协议抓包模式（Wi-Fi、Bluetooth、Zigbee、LoRa）。
 
 [English](README.md)
 
@@ -74,6 +74,42 @@ ktos-mcp.exe -app-upload sat_tracker.kcapp -app-run -app-tail
 ktos-mcp.exe -app-stop
 ```
 
+## Wireshark 实时协议抓包（`extcap` 模式）
+
+`ktos-mcp` 内置跨平台 **Wireshark `extcap` 插件与命令行抓包模式**，通过 KTOS Host SDK 经 USB3（`KTOS_PCAP`）将设备端 4 个硬件加速协议分析器解调出的帧实时封装为标准 PCAP / PCAPNG 字节流送入 Wireshark 或 `tshark`：
+
+| Wireshark 捕获接口 | 协议分析器 | 封装格式 | Wireshark DLT / LinkType |
+| --- | --- | --- | --- |
+| `kc908-auto` | 自动挂接设备当前打开的协议分析器 | 自动匹配 | 自动探测 |
+| `kc908-wifi` | Wi-Fi 802.11 DSSS/CCK + OFDM/HT20 | PCAP | `127` (`LINKTYPE_IEEE802_11_RADIOTAP`) |
+| `kc908-bt` | 蓝牙 BLE 1M/2M/Coded + 经典 BR/EDR | PCAPNG（双接口） | `256` (`BLUETOOTH_LE_LL_WITH_PHDR`) / `255` (`BLUETOOTH_BREDR_BB`) |
+| `kc908-zigbee` | Zigbee / IEEE 802.15.4 / Thread | PCAPNG | `283` (`LINKTYPE_IEEE802_15_4_TAP`) |
+| `kc908-lora` | LoRa / LoRaWAN / Meshtastic | PCAP | `270` (`LINKTYPE_LORATAP`) |
+
+### 安装到 Wireshark
+
+1. 在 KC908 上打开 **自制系统 → 远程 → MCP 模式**（确保 USB3 线缆已连接到 PC）。
+2. 将 `ktos-mcp` 与同架构 SDK 动态库安装到 Wireshark 的 `extcap` 目录：
+   - **Windows**：将 `ktos-mcp.exe`、`kcsdr.dll` 和 `FTD3XX.dll` 一并复制到个人 Extcap 路径（通常为 `%APPDATA%\Wireshark\extcap`）或全局 `C:\Program Files\Wireshark\extcap`。
+   - **Linux**：将 `ktos-mcp` 与 `libkcsdr.so` 复制到 `~/.local/lib/wireshark/extcap/`（或将 `ktos-mcp` 软链接到该目录，并保持 `libkcsdr.so` 与 `ktos-mcp` 位于同一实际目录）；确保 `chmod +x ktos-mcp` 并已安装 `99-kc908-ft601.rules`。
+3. 重启 Wireshark（或按 `F5` 刷新接口），接口列表中即出现 5 个 `KC908 ... Analyzer` 接口；点击左侧齿轮图标可配置信道、频段/区域、单信道锁定及退出行为，双击即可实时抓包解码。
+
+### 命令行 / `tshark` 实时管道用法
+
+```sh
+# 列出 Wireshark extcap 接口
+./ktos-mcp --extcap-interfaces
+
+# 直接管道送给 tshark 实时解析 Zigbee 信道 15
+./ktos-mcp --capture --extcap-interface=kc908-zigbee --channel=15 --lock-channel --stdout | tshark -i -
+
+# 直接保存实时 Wi-Fi 抓包为标准 .pcap 文件（持续 30 秒）
+./ktos-mcp --capture --extcap-interface=kc908-wifi --channel=6 --lock-channel --duration-sec=30 --out wifi_ch6.pcap
+
+# 无缝挂接设备屏幕上已经打开的协议分析器（零 FPGA 切换中断）
+./ktos-mcp --capture --extcap-interface=kc908-auto --out active.pcapng
+```
+
 ## 提供的 MCP 工具（共 36 个）
 
 | 分类 | 工具 |
@@ -97,11 +133,16 @@ ktos-mcp.exe -app-stop
 ├── cmd/
 │   └── ktos-mcp/
 │       ├── main.go                  # 程序入口、CLI 参数与 KCApp 控制台日志拉取
+│       ├── extcap.go                # Wireshark extcap 与命令行 PCAP/PCAPNG 抓包模式
+│       ├── extcap_sink_*.go         # 平台 FIFO / 命名管道 / 文件输出适配
+│       ├── extcap_test.go           # extcap 命令行与抓包流单元测试
 │       ├── signals_*.go             # 平台优雅退出信号列表（SIGINT / SIGTERM）
 │       └── version.go               # 服务与二进制版本号常量
 ├── internal/
 │   ├── device/
 │   │   ├── device.go                # 设备接口、线程安全封装、JSON 响应与参数编解码
+│   │   ├── pcap.go                  # PCAP/PCAPNG 抓包流类型与接口定义
+│   │   ├── pcap_test.go             # PCAP 抓包接口单元测试
 │   │   ├── native_windows.go        # Windows amd64 kcsdr.dll 动态调用桥接
 │   │   ├── native_linux.go          # Linux cgo dlopen/dlsym libkcsdr.so 动态调用桥接
 │   │   ├── native_linux_test.go     # Linux 原生 SDK 加载与集成测试
