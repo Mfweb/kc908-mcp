@@ -138,4 +138,30 @@ func TestLinuxNativeSDK(t *testing.T) {
 			}
 		})
 	}
+
+	// Built-in receiver demodulator PCM & telemetry streaming (KTOS_DEMOD).
+	t.Run("demod_fm_stereo", func(t *testing.T) {
+		st, err := dev.DemodStatus(ctx)
+		if err != nil || st.DemodMode != DemodModeFM || st.TunedFreqHz != 99100000 || st.FieldDBmX10 != -520 {
+			t.Fatalf("DemodStatus failed: st=%+v err=%v", st, err)
+		}
+		started, err := dev.DemodStart(ctx, DemodStartConfig{
+			Format:       DemodFmtPCM16,
+			Channels:     2,
+			SampleRateHz: 16000,
+			Flags:        DemodStartGateSquelch,
+		})
+		if err != nil || started.State != DemodStateStreaming || started.SessionID == 0 || started.SampleRateHz != 16000 {
+			t.Fatalf("DemodStart failed: st=%+v err=%v", started, err)
+		}
+		dbuf := make([]byte, DemodPullMaxPayload)
+		n, info, err := dev.DemodPull(ctx, started.SessionID, dbuf)
+		if err != nil || n != 4000 || info.Channels != 2 || info.SampleRateHz != 16000 || info.DemodMode != DemodModeFM {
+			t.Fatalf("DemodPull failed: n=%d info=%+v err=%v", n, info, err)
+		}
+		stopped, err := dev.DemodStop(ctx, started.SessionID)
+		if err != nil || stopped.State != DemodStateIdle {
+			t.Fatalf("DemodStop failed: st=%+v err=%v", stopped, err)
+		}
+	})
 }

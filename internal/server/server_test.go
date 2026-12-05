@@ -214,7 +214,7 @@ func TestInstrumentMCPTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Tools) != 36 {
+	if len(list.Tools) != 38 {
 		t.Fatalf("tools: %d", len(list.Tools))
 	}
 

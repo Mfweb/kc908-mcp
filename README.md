@@ -1,6 +1,6 @@
 # KTOS MCP Server (`ktos-mcp`)
 
-Go stdio [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for controlling a KC908 running KTOS custom firmware over USB 3.0. It exposes 36 structured MCP tools for spectrum analysis, vector signal analysis (VSA), software GPS L1 reception/tracking, DRM30/DRM+ digital broadcast decoding, receiver & signal-source control, live telemetry, SSTV/SD image transfer, and sandboxed `.kcapp` deployment/debugging, plus one-shot CLI flags for diagnostics/app development and a built-in Wireshark `extcap` live protocol capture mode (Wi-Fi, Bluetooth, Zigbee, LoRa).
+Go stdio [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for controlling a KC908 running KTOS custom firmware over USB 3.0. It exposes 38 structured MCP tools for spectrum analysis, vector signal analysis (VSA), software GPS L1 reception/tracking, DRM30/DRM+ digital broadcast decoding, built-in demodulator PCM/WAV audio capture & telemetry, receiver & signal-source control, live telemetry, SSTV/SD image transfer, and sandboxed `.kcapp` deployment/debugging, plus one-shot CLI flags for diagnostics/app development/demod streaming and a built-in Wireshark `extcap` live protocol capture mode (Wi-Fi, Bluetooth, Zigbee, LoRa).
 
 [简体中文](README.zh-CN.md)
 
@@ -72,6 +72,12 @@ ktos-mcp.exe -app-upload sat_tracker.kcapp -app-run -app-tail
 
 # Stop the foreground KCApp
 ktos-mcp.exe -app-stop
+
+# Capture 5 seconds of built-in demodulator audio (FM/AM/SSB/CW/digital/DRM/DTMB) to WAV
+ktos-mcp.exe --demod-capture --demod-out fm.wav --demod-rate 32000 --demod-channels auto --duration-sec 5
+
+# Pipe live demodulator PCM16LE audio to ffplay
+ktos-mcp.exe --demod-capture --demod-stdout --demod-rate 32000 --demod-channels stereo | ffplay -f s16le -ar 32000 -ac 2 -
 ```
 
 ## Wireshark Extcap & Live Packet Capture
@@ -110,13 +116,14 @@ ktos-mcp.exe -app-stop
 ./ktos-mcp --capture --extcap-interface=kc908-auto --out active.pcapng
 ```
 
-## Available MCP Tools (36)
+## Available MCP Tools (38)
 
 | Category | Tools |
 | --- | --- |
 | Discovery & parameters | `instrument_capabilities`, `instrument_parameters`, `instrument_get` |
 | Mode & configuration | `instrument_mode`, `spectrum_configure`, `receiver_configure`, `source_configure`, `instrument_configure` |
 | Actions, spectrum & status | `instrument_action`, `spectrum_read`, `instrument_status` |
+| Built-in demodulator output | `demod_status`, `demod_capture` |
 | Vector signal analysis (VSA) | `vsa_configure`, `vsa_control`, `vsa_status`, `vsa_read` |
 | Software GPS L1 | `gps_control`, `gps_status`, `gps_track` |
 | Digital Radio Mondiale (DRM) | `drm_configure`, `drm_control`, `drm_status` |

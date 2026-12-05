@@ -1,6 +1,6 @@
 # KTOS MCP 服务（`ktos-mcp`）
 
-基于 Go 编写的 stdio [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) 服务，用于通过 USB 3.0 控制运行 KTOS 自制固件的 KC908 仪器。共提供 36 个结构化 MCP 工具，涵盖频谱仪、调制分析（VSA）、软件 GPS L1 接收与轨迹、DRM30/DRM+ 数字广播解码、接收机、信号源、实时遥测、SD/SSTV 图片传输以及 `.kcapp` 沙盒应用部署与调试，同时支持命令行诊断、KCApp 一键调试以及内置跨平台 Wireshark `extcap` 实时协议抓包模式（Wi-Fi、Bluetooth、Zigbee、LoRa）。
+基于 Go 编写的 stdio [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) 服务，用于通过 USB 3.0 控制运行 KTOS 自制固件的 KC908 仪器。共提供 38 个结构化 MCP 工具，涵盖频谱仪、调制分析（VSA）、软件 GPS L1 接收与轨迹、DRM30/DRM+ 数字广播解码、内置解调器 PCM/WAV 音频采集与遥测、接收机、信号源、实时遥测、SD/SSTV 图片传输以及 `.kcapp` 沙盒应用部署与调试，同时支持命令行诊断、KCApp 一键调试、内置解调音频实时拉流以及内置跨平台 Wireshark `extcap` 实时协议抓包模式（Wi-Fi、Bluetooth、Zigbee、LoRa）。
 
 [English](README.md)
 
@@ -72,6 +72,12 @@ ktos-mcp.exe -app-upload sat_tracker.kcapp -app-run -app-tail
 
 # 停止当前前台运行中的 KCApp
 ktos-mcp.exe -app-stop
+
+# 录制 5 秒当前内置解调器音频（FM/AM/SSB/CW/数字语音/DRM/DTMB）为 WAV
+ktos-mcp.exe --demod-capture --demod-out fm.wav --demod-rate 32000 --demod-channels auto --duration-sec 5
+
+# 将实时解调 PCM16LE 音频管道送给 ffplay 监听
+ktos-mcp.exe --demod-capture --demod-stdout --demod-rate 32000 --demod-channels stereo | ffplay -f s16le -ar 32000 -ac 2 -
 ```
 
 ## Wireshark 实时协议抓包（`extcap` 模式）
@@ -110,13 +116,14 @@ ktos-mcp.exe -app-stop
 ./ktos-mcp --capture --extcap-interface=kc908-auto --out active.pcapng
 ```
 
-## 提供的 MCP 工具（共 36 个）
+## 提供的 MCP 工具（共 38 个）
 
 | 分类 | 工具 |
 | --- | --- |
 | 能力发现与参数查询 | `instrument_capabilities`、`instrument_parameters`、`instrument_get` |
 | 模式切换与参数配置 | `instrument_mode`、`spectrum_configure`、`receiver_configure`、`source_configure`、`instrument_configure` |
 | 动作、频谱与遥测状态 | `instrument_action`、`spectrum_read`、`instrument_status` |
+| 内置解调器音频与遥测 | `demod_status`、`demod_capture` |
 | 调制分析（VSA） | `vsa_configure`、`vsa_control`、`vsa_status`、`vsa_read` |
 | 软件 GPS L1 | `gps_control`、`gps_status`、`gps_track` |
 | DRM 数字广播（DRM30 / DRM+） | `drm_configure`、`drm_control`、`drm_status` |

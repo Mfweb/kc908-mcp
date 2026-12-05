@@ -57,6 +57,56 @@ typedef int (*ktos_pcap_set_channel_fn)(void *, uint32_t, uint32_t, uint32_t, kt
 typedef int (*ktos_pcap_pull_fn)(void *, uint32_t, void *, uint32_t, uint32_t *, ktos_pcap_pull_info_c *);
 
 typedef struct {
+	uint32_t format;
+	uint32_t channels;
+	uint32_t sample_rate_hz;
+	uint32_t flags;
+} ktos_demod_start_config_c;
+
+typedef struct {
+	uint32_t demod_mode;
+	uint32_t format;
+	uint32_t state;
+	uint32_t channels;
+	uint32_t native_channels;
+	uint32_t session_id;
+	uint32_t sample_rate_hz;
+	uint32_t bandwidth_hz;
+	uint32_t flags;
+	uint32_t stereo_blend_pct;
+	int32_t  field_dbm_x10;
+	int32_t  rms_dbfs_x10;
+	int32_t  peak_dbfs_x10;
+	int32_t  last_error;
+	uint64_t tuned_freq_hz;
+	uint64_t frames_pushed;
+	uint64_t frames_dropped;
+	uint32_t queued_bytes;
+	uint32_t reserved;
+} ktos_demod_status_info_c;
+
+typedef struct {
+	uint32_t demod_mode;
+	uint32_t format;
+	uint32_t state;
+	uint32_t channels;
+	uint32_t session_id;
+	uint32_t flags;
+	uint32_t sample_rate_hz;
+	uint32_t bandwidth_hz;
+	uint32_t stereo_blend_pct;
+	int32_t  field_dbm_x10;
+	uint64_t tuned_freq_hz;
+	uint32_t frames_dropped;
+	uint32_t queued_bytes_after;
+} ktos_demod_pull_info_c;
+
+typedef int (*ktos_demod_status_fn)(void *, ktos_demod_status_info_c *);
+typedef int (*ktos_demod_start_fn)(void *, const ktos_demod_start_config_c *, ktos_demod_status_info_c *);
+typedef int (*ktos_demod_stop_fn)(void *, uint32_t, ktos_demod_status_info_c *);
+typedef int (*ktos_demod_pull_fn)(void *, uint32_t, void *, uint32_t, uint32_t *, ktos_demod_pull_info_c *);
+
+typedef struct {
 	void                    *lib;
 	ktos_open_fn             open_fn;
 	ktos_close_fn            close_fn;
@@ -68,6 +118,10 @@ typedef struct {
 	ktos_pcap_stop_fn        pcap_stop_fn;
 	ktos_pcap_set_channel_fn pcap_set_channel_fn;
 	ktos_pcap_pull_fn        pcap_pull_fn;
+	ktos_demod_status_fn     demod_status_fn;
+	ktos_demod_start_fn      demod_start_fn;
+	ktos_demod_stop_fn       demod_stop_fn;
+	ktos_demod_pull_fn       demod_pull_fn;
 } ktos_linux_api;
 
 static const char *ktos_linux_load(const char *path, ktos_linux_api *api) {
@@ -87,6 +141,10 @@ static const char *ktos_linux_load(const char *path, ktos_linux_api *api) {
 	api->pcap_stop_fn        = (ktos_pcap_stop_fn)dlsym(api->lib, "ktos_pcap_stop");
 	api->pcap_set_channel_fn = (ktos_pcap_set_channel_fn)dlsym(api->lib, "ktos_pcap_set_channel");
 	api->pcap_pull_fn        = (ktos_pcap_pull_fn)dlsym(api->lib, "ktos_pcap_pull");
+	api->demod_status_fn     = (ktos_demod_status_fn)dlsym(api->lib, "ktos_demod_status");
+	api->demod_start_fn      = (ktos_demod_start_fn)dlsym(api->lib, "ktos_demod_start");
+	api->demod_stop_fn       = (ktos_demod_stop_fn)dlsym(api->lib, "ktos_demod_stop");
+	api->demod_pull_fn       = (ktos_demod_pull_fn)dlsym(api->lib, "ktos_demod_pull");
 	if (!api->open_fn || !api->close_fn || !api->error_fn || !api->rpc_fn) {
 		dlclose(api->lib);
 		api->lib = NULL;
@@ -169,6 +227,33 @@ static int ktos_linux_pcap_pull(const ktos_linux_api *api, uintptr_t handle, uin
                                 void *buf, uint32_t cap, uint32_t *actual,
                                 ktos_pcap_pull_info_c *info) {
 	return api->pcap_pull_fn((void *)handle, session_id, buf, cap, actual, info);
+}
+
+static int ktos_linux_has_demod(const ktos_linux_api *api) {
+	return api && api->demod_status_fn && api->demod_start_fn && api->demod_stop_fn &&
+	       api->demod_pull_fn;
+}
+
+static int ktos_linux_demod_status(const ktos_linux_api *api, uintptr_t handle,
+                                   ktos_demod_status_info_c *out) {
+	return api->demod_status_fn((void *)handle, out);
+}
+
+static int ktos_linux_demod_start(const ktos_linux_api *api, uintptr_t handle,
+                                  const ktos_demod_start_config_c *cfg,
+                                  ktos_demod_status_info_c *out) {
+	return api->demod_start_fn((void *)handle, cfg, out);
+}
+
+static int ktos_linux_demod_stop(const ktos_linux_api *api, uintptr_t handle, uint32_t session_id,
+                                 ktos_demod_status_info_c *out) {
+	return api->demod_stop_fn((void *)handle, session_id, out);
+}
+
+static int ktos_linux_demod_pull(const ktos_linux_api *api, uintptr_t handle, uint32_t session_id,
+                                 void *buf, uint32_t cap, uint32_t *actual,
+                                 ktos_demod_pull_info_c *info) {
+	return api->demod_pull_fn((void *)handle, session_id, buf, cap, actual, info);
 }
 */
 import "C"
@@ -434,6 +519,111 @@ func (d *nativeDevice) pcapPull(sessionID uint32, buf []byte) (int, PcapPullInfo
 		State:            uint32(cInfo.state),
 		SessionID:        uint32(cInfo.session_id),
 		Flags:            uint32(cInfo.flags),
+		FramesDropped:    uint32(cInfo.frames_dropped),
+		QueuedBytesAfter: uint32(cInfo.queued_bytes_after),
+	}
+	return int(actual), info, nil
+}
+
+func demodStatusFromC(c C.ktos_demod_status_info_c) DemodStatusInfo {
+	return DemodStatusInfo{
+		DemodMode:      uint32(c.demod_mode),
+		Format:         uint32(c.format),
+		State:          uint32(c.state),
+		Channels:       uint32(c.channels),
+		NativeChannels: uint32(c.native_channels),
+		SessionID:      uint32(c.session_id),
+		SampleRateHz:   uint32(c.sample_rate_hz),
+		BandwidthHz:    uint32(c.bandwidth_hz),
+		Flags:          uint32(c.flags),
+		StereoBlendPct: uint32(c.stereo_blend_pct),
+		FieldDBmX10:    int32(c.field_dbm_x10),
+		RMSDBFSX10:     int32(c.rms_dbfs_x10),
+		PeakDBFSX10:    int32(c.peak_dbfs_x10),
+		LastError:      int32(c.last_error),
+		TunedFreqHz:    uint64(c.tuned_freq_hz),
+		FramesPushed:   uint64(c.frames_pushed),
+		FramesDropped:  uint64(c.frames_dropped),
+		QueuedBytes:    uint32(c.queued_bytes),
+		Reserved:       uint32(c.reserved),
+	}
+}
+
+func (d *nativeDevice) demodStatus() (DemodStatusInfo, error) {
+	if C.ktos_linux_has_demod(d.api) == 0 {
+		return DemodStatusInfo{}, fmt.Errorf("demod streaming requires updated KTOS SDK")
+	}
+	var out C.ktos_demod_status_info_c
+	code := C.ktos_linux_demod_status(d.api, d.handle, &out)
+	if int32(code) != 0 {
+		return DemodStatusInfo{}, fmt.Errorf("demod status SDK %d: %s", int32(code), readNativeError(d.api, d.handle))
+	}
+	return demodStatusFromC(out), nil
+}
+
+func (d *nativeDevice) demodStart(cfg DemodStartConfig) (DemodStatusInfo, error) {
+	if C.ktos_linux_has_demod(d.api) == 0 {
+		return DemodStatusInfo{}, fmt.Errorf("demod streaming requires updated KTOS SDK")
+	}
+	cCfg := C.ktos_demod_start_config_c{
+		format:         C.uint32_t(cfg.Format),
+		channels:       C.uint32_t(cfg.Channels),
+		sample_rate_hz: C.uint32_t(cfg.SampleRateHz),
+		flags:          C.uint32_t(cfg.Flags),
+	}
+	var out C.ktos_demod_status_info_c
+	code := C.ktos_linux_demod_start(d.api, d.handle, &cCfg, &out)
+	if int32(code) != 0 {
+		return DemodStatusInfo{}, fmt.Errorf("demod start SDK %d: %s", int32(code), readNativeError(d.api, d.handle))
+	}
+	return demodStatusFromC(out), nil
+}
+
+func (d *nativeDevice) demodStop(sessionID uint32) (DemodStatusInfo, error) {
+	if C.ktos_linux_has_demod(d.api) == 0 {
+		return DemodStatusInfo{}, fmt.Errorf("demod streaming requires updated KTOS SDK")
+	}
+	var out C.ktos_demod_status_info_c
+	code := C.ktos_linux_demod_stop(d.api, d.handle, C.uint32_t(sessionID), &out)
+	if int32(code) != 0 {
+		return DemodStatusInfo{}, fmt.Errorf("demod stop SDK %d: %s", int32(code), readNativeError(d.api, d.handle))
+	}
+	return demodStatusFromC(out), nil
+}
+
+func (d *nativeDevice) demodPull(sessionID uint32, buf []byte) (int, DemodPullInfo, error) {
+	if C.ktos_linux_has_demod(d.api) == 0 {
+		return 0, DemodPullInfo{}, fmt.Errorf("demod streaming requires updated KTOS SDK")
+	}
+	var actual C.uint32_t
+	var cInfo C.ktos_demod_pull_info_c
+	code := C.ktos_linux_demod_pull(
+		d.api,
+		d.handle,
+		C.uint32_t(sessionID),
+		unsafe.Pointer(&buf[0]),
+		C.uint32_t(len(buf)),
+		&actual,
+		&cInfo,
+	)
+	if int32(code) != 0 {
+		return 0, DemodPullInfo{}, fmt.Errorf("demod pull SDK %d: %s", int32(code), readNativeError(d.api, d.handle))
+	}
+	if int(actual) > len(buf) {
+		return 0, DemodPullInfo{}, fmt.Errorf("invalid demod pull size %d", uint32(actual))
+	}
+	info := DemodPullInfo{
+		DemodMode:        uint32(cInfo.demod_mode),
+		Format:           uint32(cInfo.format),
+		State:            uint32(cInfo.state),
+		Channels:         uint32(cInfo.channels),
+		SessionID:        uint32(cInfo.session_id),
+		Flags:            uint32(cInfo.flags),
+		SampleRateHz:     uint32(cInfo.sample_rate_hz),
+		BandwidthHz:      uint32(cInfo.bandwidth_hz),
+		StereoBlendPct:   uint32(cInfo.stereo_blend_pct),
+		FieldDBmX10:      int32(cInfo.field_dbm_x10),
+		TunedFreqHz:      uint64(cInfo.tuned_freq_hz),
 		FramesDropped:    uint32(cInfo.frames_dropped),
 		QueuedBytesAfter: uint32(cInfo.queued_bytes_after),
 	}
