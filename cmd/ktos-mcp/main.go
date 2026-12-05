@@ -78,6 +78,15 @@ func run() int {
 	extcapDurationSec := flag.Uint("duration-sec", 0, "Optional capture duration limit in seconds (0 = unlimited)")
 	extcapMaxBytes := flag.Uint64("max-bytes", 0, "Optional capture byte limit (0 = unlimited)")
 
+	// Built-in demodulator audio streaming CLI flags.
+	demodCapture := flag.Bool("demod-capture", false, "Stream built-in demodulator PCM/WAV audio over USB3")
+	demodOut := flag.String("demod-out", "", "Demod audio output file path (.wav or .pcm)")
+	demodStdout := flag.Bool("demod-stdout", false, "Write demod PCM/WAV stream to stdout")
+	demodFormat := flag.String("demod-format", "", "Demod output format: wav or pcm (default: wav for file, pcm for stdout)")
+	demodRate := flag.Uint("demod-rate", 32000, "Demod PCM sample rate in Hz (8000, 16000, or 32000)")
+	demodChannels := flag.String("demod-channels", "auto", "Demod channels: auto, mono, or stereo")
+	demodGateSquelch := flag.Bool("demod-gate-squelch", false, "Zero demod PCM while receiver squelch is closed")
+
 	flag.Parse()
 
 	idx := *deviceIndex
@@ -111,6 +120,21 @@ func run() int {
 	}
 	if extcapOpt.active() {
 		return runExtcap(ctx, dev, extcapOpt, os.Stdout, os.Stderr)
+	}
+
+	demodOpt := demodCLIOptions{
+		capture:     *demodCapture,
+		outFile:     *demodOut,
+		useStdout:   *demodStdout,
+		format:      *demodFormat,
+		sampleRate:  uint32(*demodRate),
+		channels:    *demodChannels,
+		gateSquelch: *demodGateSquelch,
+		durationSec: uint32(*extcapDurationSec),
+		maxBytes:    *extcapMaxBytes,
+	}
+	if demodOpt.active() {
+		return runDemodCLI(ctx, dev, demodOpt, os.Stdout, os.Stderr)
 	}
 
 	if *appStop {

@@ -120,6 +120,7 @@ func NewWithCleanup(dev device.Device, version string) (*mcp.Server, func()) {
 	addVSATools(s, dev)
 	addGPSTools(s, dev)
 	addDRMTools(s, dev)
+	addDemodTools(s, dev)
 	addInstrumentTools(s, dev)
 
 	return s, transfers.Shutdown

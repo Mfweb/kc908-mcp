@@ -45,3 +45,19 @@ func (*nativeDevice) pcapSetChannel(uint32, uint32, uint32) (PcapStatusInfo, err
 func (*nativeDevice) pcapPull(uint32, []byte) (int, PcapPullInfo, error) {
 	return 0, PcapPullInfo{}, fmt.Errorf("USB transport unavailable")
 }
+
+func (*nativeDevice) demodStatus() (DemodStatusInfo, error) {
+	return DemodStatusInfo{}, fmt.Errorf("USB transport unavailable")
+}
+
+func (*nativeDevice) demodStart(DemodStartConfig) (DemodStatusInfo, error) {
+	return DemodStatusInfo{}, fmt.Errorf("USB transport unavailable")
+}
+
+func (*nativeDevice) demodStop(uint32) (DemodStatusInfo, error) {
+	return DemodStatusInfo{}, fmt.Errorf("USB transport unavailable")
+}
+
+func (*nativeDevice) demodPull(uint32, []byte) (int, DemodPullInfo, error) {
+	return 0, DemodPullInfo{}, fmt.Errorf("USB transport unavailable")
+}

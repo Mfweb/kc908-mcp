@@ -28,6 +28,10 @@ type nativeDevice struct {
 	pcapStopProc       *syscall.Proc
 	pcapSetChannelProc *syscall.Proc
 	pcapPullProc       *syscall.Proc
+	demodStatusProc    *syscall.Proc
+	demodStartProc     *syscall.Proc
+	demodStopProc      *syscall.Proc
+	demodPullProc      *syscall.Proc
 }
 
 func openNative(path string, index uint32) (*nativeDevice, error) {
@@ -266,6 +270,102 @@ func (d *nativeDevice) pcapPull(sessionID uint32, buf []byte) (int, PcapPullInfo
 	}
 	if int(actual) > len(buf) {
 		return 0, PcapPullInfo{}, fmt.Errorf("invalid pcap pull size %d", actual)
+	}
+	return int(actual), info, nil
+}
+
+func (d *nativeDevice) ensureDemodProcs() error {
+	if d.demodStatusProc != nil {
+		return nil
+	}
+	statusProc, err := d.dll.FindProc("ktos_demod_status")
+	if err != nil {
+		return fmt.Errorf("demod streaming requires updated KTOS SDK: %w", err)
+	}
+	startProc, err := d.dll.FindProc("ktos_demod_start")
+	if err != nil {
+		return fmt.Errorf("demod streaming requires updated KTOS SDK: %w", err)
+	}
+	stopProc, err := d.dll.FindProc("ktos_demod_stop")
+	if err != nil {
+		return fmt.Errorf("demod streaming requires updated KTOS SDK: %w", err)
+	}
+	pullProc, err := d.dll.FindProc("ktos_demod_pull")
+	if err != nil {
+		return fmt.Errorf("demod streaming requires updated KTOS SDK: %w", err)
+	}
+	d.demodStatusProc = statusProc
+	d.demodStartProc = startProc
+	d.demodStopProc = stopProc
+	d.demodPullProc = pullProc
+	return nil
+}
+
+func (d *nativeDevice) demodStatus() (DemodStatusInfo, error) {
+	if err := d.ensureDemodProcs(); err != nil {
+		return DemodStatusInfo{}, err
+	}
+	var out DemodStatusInfo
+	code, _, _ := d.demodStatusProc.Call(d.handle, uintptr(unsafe.Pointer(&out)))
+	if int32(code) != 0 {
+		return DemodStatusInfo{}, fmt.Errorf("demod status SDK %d: %s", int32(code), readNativeError(d.errorProc, d.handle))
+	}
+	return out, nil
+}
+
+func (d *nativeDevice) demodStart(cfg DemodStartConfig) (DemodStatusInfo, error) {
+	if err := d.ensureDemodProcs(); err != nil {
+		return DemodStatusInfo{}, err
+	}
+	var out DemodStatusInfo
+	code, _, _ := d.demodStartProc.Call(
+		d.handle,
+		uintptr(unsafe.Pointer(&cfg)),
+		uintptr(unsafe.Pointer(&out)),
+	)
+	runtime.KeepAlive(&cfg)
+	if int32(code) != 0 {
+		return DemodStatusInfo{}, fmt.Errorf("demod start SDK %d: %s", int32(code), readNativeError(d.errorProc, d.handle))
+	}
+	return out, nil
+}
+
+func (d *nativeDevice) demodStop(sessionID uint32) (DemodStatusInfo, error) {
+	if err := d.ensureDemodProcs(); err != nil {
+		return DemodStatusInfo{}, err
+	}
+	var out DemodStatusInfo
+	code, _, _ := d.demodStopProc.Call(
+		d.handle,
+		uintptr(sessionID),
+		uintptr(unsafe.Pointer(&out)),
+	)
+	if int32(code) != 0 {
+		return DemodStatusInfo{}, fmt.Errorf("demod stop SDK %d: %s", int32(code), readNativeError(d.errorProc, d.handle))
+	}
+	return out, nil
+}
+
+func (d *nativeDevice) demodPull(sessionID uint32, buf []byte) (int, DemodPullInfo, error) {
+	if err := d.ensureDemodProcs(); err != nil {
+		return 0, DemodPullInfo{}, err
+	}
+	var actual uint32
+	var info DemodPullInfo
+	code, _, _ := d.demodPullProc.Call(
+		d.handle,
+		uintptr(sessionID),
+		uintptr(unsafe.Pointer(&buf[0])),
+		uintptr(len(buf)),
+		uintptr(unsafe.Pointer(&actual)),
+		uintptr(unsafe.Pointer(&info)),
+	)
+	runtime.KeepAlive(buf)
+	if int32(code) != 0 {
+		return 0, DemodPullInfo{}, fmt.Errorf("demod pull SDK %d: %s", int32(code), readNativeError(d.errorProc, d.handle))
+	}
+	if int(actual) > len(buf) {
+		return 0, DemodPullInfo{}, fmt.Errorf("invalid demod pull size %d", actual)
 	}
 	return int(actual), info, nil
 }
