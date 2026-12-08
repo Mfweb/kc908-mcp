@@ -4,4 +4,4 @@
 package main
 
 // version is the semantic version reported in MCP ServerInfo and Windows version resources.
-const version = "1.0.6"
+const version = "1.1.0"

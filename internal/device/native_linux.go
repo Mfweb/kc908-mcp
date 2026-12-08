@@ -433,7 +433,7 @@ func pcapStatusFromC(c C.ktos_pcap_status_info_c) PcapStatusInfo {
 
 func (d *nativeDevice) pcapStatus() (PcapStatusInfo, error) {
 	if C.ktos_linux_has_pcap(d.api) == 0 {
-		return PcapStatusInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later")
+		return PcapStatusInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.1.0 or later")
 	}
 	var out C.ktos_pcap_status_info_c
 	code := C.ktos_linux_pcap_status(d.api, d.handle, &out)
@@ -445,7 +445,7 @@ func (d *nativeDevice) pcapStatus() (PcapStatusInfo, error) {
 
 func (d *nativeDevice) pcapStart(cfg PcapStartConfig) (PcapStatusInfo, error) {
 	if C.ktos_linux_has_pcap(d.api) == 0 {
-		return PcapStatusInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later")
+		return PcapStatusInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.1.0 or later")
 	}
 	cCfg := C.ktos_pcap_start_config_c{
 		protocol:    C.uint32_t(cfg.Protocol),
@@ -463,7 +463,7 @@ func (d *nativeDevice) pcapStart(cfg PcapStartConfig) (PcapStatusInfo, error) {
 
 func (d *nativeDevice) pcapStop(sessionID uint32, stopFlags uint32) (PcapStatusInfo, error) {
 	if C.ktos_linux_has_pcap(d.api) == 0 {
-		return PcapStatusInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later")
+		return PcapStatusInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.1.0 or later")
 	}
 	var out C.ktos_pcap_status_info_c
 	code := C.ktos_linux_pcap_stop(d.api, d.handle, C.uint32_t(sessionID), C.uint32_t(stopFlags), &out)
@@ -475,7 +475,7 @@ func (d *nativeDevice) pcapStop(sessionID uint32, stopFlags uint32) (PcapStatusI
 
 func (d *nativeDevice) pcapSetChannel(channel, bandRegion, lockChannel uint32) (PcapStatusInfo, error) {
 	if C.ktos_linux_has_pcap(d.api) == 0 {
-		return PcapStatusInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later")
+		return PcapStatusInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.1.0 or later")
 	}
 	var out C.ktos_pcap_status_info_c
 	code := C.ktos_linux_pcap_set_channel(
@@ -494,7 +494,7 @@ func (d *nativeDevice) pcapSetChannel(channel, bandRegion, lockChannel uint32) (
 
 func (d *nativeDevice) pcapPull(sessionID uint32, buf []byte) (int, PcapPullInfo, error) {
 	if C.ktos_linux_has_pcap(d.api) == 0 {
-		return 0, PcapPullInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later")
+		return 0, PcapPullInfo{}, fmt.Errorf("PCAP streaming requires SDK 1.1.0 or later")
 	}
 	var actual C.uint32_t
 	var cInfo C.ktos_pcap_pull_info_c
@@ -551,7 +551,7 @@ func demodStatusFromC(c C.ktos_demod_status_info_c) DemodStatusInfo {
 
 func (d *nativeDevice) demodStatus() (DemodStatusInfo, error) {
 	if C.ktos_linux_has_demod(d.api) == 0 {
-		return DemodStatusInfo{}, fmt.Errorf("demod streaming requires updated KTOS SDK")
+		return DemodStatusInfo{}, fmt.Errorf("demod streaming requires SDK 1.1.0 or later")
 	}
 	var out C.ktos_demod_status_info_c
 	code := C.ktos_linux_demod_status(d.api, d.handle, &out)
@@ -563,7 +563,7 @@ func (d *nativeDevice) demodStatus() (DemodStatusInfo, error) {
 
 func (d *nativeDevice) demodStart(cfg DemodStartConfig) (DemodStatusInfo, error) {
 	if C.ktos_linux_has_demod(d.api) == 0 {
-		return DemodStatusInfo{}, fmt.Errorf("demod streaming requires updated KTOS SDK")
+		return DemodStatusInfo{}, fmt.Errorf("demod streaming requires SDK 1.1.0 or later")
 	}
 	cCfg := C.ktos_demod_start_config_c{
 		format:         C.uint32_t(cfg.Format),
@@ -581,7 +581,7 @@ func (d *nativeDevice) demodStart(cfg DemodStartConfig) (DemodStatusInfo, error)
 
 func (d *nativeDevice) demodStop(sessionID uint32) (DemodStatusInfo, error) {
 	if C.ktos_linux_has_demod(d.api) == 0 {
-		return DemodStatusInfo{}, fmt.Errorf("demod streaming requires updated KTOS SDK")
+		return DemodStatusInfo{}, fmt.Errorf("demod streaming requires SDK 1.1.0 or later")
 	}
 	var out C.ktos_demod_status_info_c
 	code := C.ktos_linux_demod_stop(d.api, d.handle, C.uint32_t(sessionID), &out)
@@ -593,7 +593,7 @@ func (d *nativeDevice) demodStop(sessionID uint32) (DemodStatusInfo, error) {
 
 func (d *nativeDevice) demodPull(sessionID uint32, buf []byte) (int, DemodPullInfo, error) {
 	if C.ktos_linux_has_demod(d.api) == 0 {
-		return 0, DemodPullInfo{}, fmt.Errorf("demod streaming requires updated KTOS SDK")
+		return 0, DemodPullInfo{}, fmt.Errorf("demod streaming requires SDK 1.1.0 or later")
 	}
 	var actual C.uint32_t
 	var cInfo C.ktos_demod_pull_info_c

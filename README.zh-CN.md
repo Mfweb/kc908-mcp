@@ -140,6 +140,8 @@ ktos-mcp.exe --demod-capture --demod-stdout --demod-rate 32000 --demod-channels 
 ├── cmd/
 │   └── ktos-mcp/
 │       ├── main.go                  # 程序入口、CLI 参数与 KCApp 控制台日志拉取
+│       ├── demod_cli.go             # 命令行内置解调器 PCM/WAV 录制与流式输出模式
+│       ├── demod_cli_test.go        # 解调器 CLI 单元测试
 │       ├── extcap.go                # Wireshark extcap 与命令行 PCAP/PCAPNG 抓包模式
 │       ├── extcap_sink_*.go         # 平台 FIFO / 命名管道 / 文件输出适配
 │       ├── extcap_test.go           # extcap 命令行与抓包流单元测试
@@ -148,6 +150,8 @@ ktos-mcp.exe --demod-capture --demod-stdout --demod-rate 32000 --demod-channels 
 ├── internal/
 │   ├── device/
 │   │   ├── device.go                # 设备接口、线程安全封装、JSON 响应与参数编解码
+│   │   ├── demod.go                 # 内置解调器 PCM/遥测流类型与接口定义
+│   │   ├── demod_test.go            # 内置解调器接口单元测试
 │   │   ├── pcap.go                  # PCAP/PCAPNG 抓包流类型与接口定义
 │   │   ├── pcap_test.go             # PCAP 抓包接口单元测试
 │   │   ├── native_windows.go        # Windows amd64 kcsdr.dll 动态调用桥接
@@ -163,12 +167,14 @@ ktos-mcp.exe --demod-capture --demod-stdout --demod-rate 32000 --demod-channels 
 │   │   └── *_test.go                # 图片/任务/Wasm 校验单元测试
 │   └── server/
 │       ├── server.go                # MCP 服务初始化与仪器控制工具注册
+│       ├── tools_demod.go           # 内置解调器状态查询与 PCM/WAV 采集 MCP 工具
+│       ├── tools_demod_test.go      # 内置解调器 MCP 工具单元测试
 │       ├── tools_vsa.go             # 调制分析（VSA）MCP 工具
 │       ├── tools_gps.go             # 软件 GPS L1 MCP 工具
 │       ├── tools_drm.go             # DRM30 / DRM+ 数字广播 MCP 工具
 │       ├── tools_image.go           # SD / SSTV 图片传输 MCP 工具
 │       ├── tools_app.go             # KCApp 沙盒管理 MCP 工具
-│       └── server_test.go           # 基于内存传输的 36 项 MCP 工具端到端测试
+│       └── server_test.go           # 基于内存传输的 38 项 MCP 工具端到端测试
 └── resources/
     └── version.rc.in                # Windows 文件版本资源模板
 ```

@@ -140,6 +140,8 @@ ktos-mcp.exe --demod-capture --demod-stdout --demod-rate 32000 --demod-channels 
 ├── cmd/
 │   └── ktos-mcp/
 │       ├── main.go                  # Entry point, CLI flags, and KCApp console tailer
+│       ├── demod_cli.go             # CLI demodulator PCM/WAV capture and streaming mode
+│       ├── demod_cli_test.go        # Demodulator CLI unit tests
 │       ├── extcap.go                # Wireshark extcap & CLI PCAP/PCAPNG capture mode
 │       ├── extcap_sink_*.go         # Platform FIFO / named pipe / file capture sinks
 │       ├── extcap_test.go           # Extcap CLI and packet streaming unit tests
@@ -148,6 +150,8 @@ ktos-mcp.exe --demod-capture --demod-stdout --demod-rate 32000 --demod-channels 
 ├── internal/
 │   ├── device/
 │   │   ├── device.go                # Device interfaces, thread-safe wrapper, JSON envelope & parameter codec
+│   │   ├── demod.go                 # Built-in demodulator PCM/telemetry types and helper interface
+│   │   ├── demod_test.go            # Demodulator helper unit tests
 │   │   ├── pcap.go                  # PCAP/PCAPNG streaming types and helper interface
 │   │   ├── pcap_test.go             # PCAP helper unit tests
 │   │   ├── native_windows.go        # Windows amd64 kcsdr.dll syscall bridge
@@ -163,6 +167,8 @@ ktos-mcp.exe --demod-capture --demod-stdout --demod-rate 32000 --demod-channels 
 │   │   └── *_test.go                # Transfer protocol, job, and Wasm validation tests
 │   └── server/
 │       ├── server.go                # MCP server wiring and instrument control tools
+│       ├── tools_demod.go           # Built-in demodulator status & PCM/WAV capture MCP tools
+│       ├── tools_demod_test.go      # Built-in demodulator MCP tool unit tests
 │       ├── tools_vsa.go             # Vector signal analysis (VSA) MCP tools
 │       ├── tools_gps.go             # Software GPS L1 MCP tools
 │       ├── tools_drm.go             # DRM30 / DRM+ digital broadcast MCP tools

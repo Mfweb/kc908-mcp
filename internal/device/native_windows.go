@@ -160,23 +160,23 @@ func (d *nativeDevice) ensurePcapProcs() error {
 	var err error
 	statusProc, err := d.dll.FindProc("ktos_pcap_status")
 	if err != nil {
-		return fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later: %w", err)
+		return fmt.Errorf("PCAP streaming requires SDK 1.1.0 or later: %w", err)
 	}
 	startProc, err := d.dll.FindProc("ktos_pcap_start")
 	if err != nil {
-		return fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later: %w", err)
+		return fmt.Errorf("PCAP streaming requires SDK 1.1.0 or later: %w", err)
 	}
 	stopProc, err := d.dll.FindProc("ktos_pcap_stop")
 	if err != nil {
-		return fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later: %w", err)
+		return fmt.Errorf("PCAP streaming requires SDK 1.1.0 or later: %w", err)
 	}
 	setChProc, err := d.dll.FindProc("ktos_pcap_set_channel")
 	if err != nil {
-		return fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later: %w", err)
+		return fmt.Errorf("PCAP streaming requires SDK 1.1.0 or later: %w", err)
 	}
 	pullProc, err := d.dll.FindProc("ktos_pcap_pull")
 	if err != nil {
-		return fmt.Errorf("PCAP streaming requires SDK 1.0.6 or later: %w", err)
+		return fmt.Errorf("PCAP streaming requires SDK 1.1.0 or later: %w", err)
 	}
 	d.pcapStatusProc = statusProc
 	d.pcapStartProc = startProc
@@ -280,19 +280,19 @@ func (d *nativeDevice) ensureDemodProcs() error {
 	}
 	statusProc, err := d.dll.FindProc("ktos_demod_status")
 	if err != nil {
-		return fmt.Errorf("demod streaming requires updated KTOS SDK: %w", err)
+		return fmt.Errorf("demod streaming requires SDK 1.1.0 or later: %w", err)
 	}
 	startProc, err := d.dll.FindProc("ktos_demod_start")
 	if err != nil {
-		return fmt.Errorf("demod streaming requires updated KTOS SDK: %w", err)
+		return fmt.Errorf("demod streaming requires SDK 1.1.0 or later: %w", err)
 	}
 	stopProc, err := d.dll.FindProc("ktos_demod_stop")
 	if err != nil {
-		return fmt.Errorf("demod streaming requires updated KTOS SDK: %w", err)
+		return fmt.Errorf("demod streaming requires SDK 1.1.0 or later: %w", err)
 	}
 	pullProc, err := d.dll.FindProc("ktos_demod_pull")
 	if err != nil {
-		return fmt.Errorf("demod streaming requires updated KTOS SDK: %w", err)
+		return fmt.Errorf("demod streaming requires SDK 1.1.0 or later: %w", err)
 	}
 	d.demodStatusProc = statusProc
 	d.demodStartProc = startProc
