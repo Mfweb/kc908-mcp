@@ -85,6 +85,7 @@ type Client struct {
 	mu     sync.Mutex
 	jobsMu sync.Mutex
 	job    *imageJob
+	closed bool
 }
 
 // NewClient creates a transfer client backed by dev (which may be nil when the

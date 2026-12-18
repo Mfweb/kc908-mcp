@@ -54,6 +54,12 @@ func (c *Client) StartUpload(data []byte) (JobStatus, error) {
 	}
 
 	c.jobsMu.Lock()
+	if c.closed {
+		c.jobsMu.Unlock()
+		c.mu.Unlock()
+		cancel()
+		return JobStatus{}, fmt.Errorf("transfer client shut down")
+	}
 	c.job = job
 	initial := job.status
 	c.jobsMu.Unlock()
@@ -111,6 +117,7 @@ func (c *Client) TransferStatus(transferID string, cancel bool) (JobStatus, erro
 // Shutdown cancels any active background upload and waits for cleanup to finish.
 func (c *Client) Shutdown() {
 	c.jobsMu.Lock()
+	c.closed = true
 	job := c.job
 	if job != nil {
 		job.cancel()

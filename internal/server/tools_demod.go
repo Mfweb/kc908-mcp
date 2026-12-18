@@ -15,6 +15,7 @@ import (
 	"math/cmplx"
 	"path/filepath"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -335,6 +336,7 @@ func analyzePCM16(pcm []byte, sampleRateHz, channels uint32) (rmsDBFS, peakDBFS,
 
 func addDemodTools(s *mcp.Server, dev device.Device) {
 	demodDev, _ := dev.(device.DemodDevice)
+	var captureMu sync.Mutex
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "demod_status",
@@ -373,6 +375,13 @@ func addDemodTools(s *mcp.Server, dev device.Device) {
 		if err != nil {
 			return toolResult(nil, err)
 		}
+
+		// Firmware only supports one active demod capture session at a time;
+		// reject overlapping callers instead of clobbering the live stream.
+		if !captureMu.TryLock() {
+			return toolResult(nil, fmt.Errorf("demod capture busy; retry after active capture finishes"))
+		}
+		defer captureMu.Unlock()
 
 		var startFlags uint32
 		if a.GateSquelch {
