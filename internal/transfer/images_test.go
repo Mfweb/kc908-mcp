@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -289,5 +290,70 @@ func TestImageJobCancellationAndShutdown(t *testing.T) {
 			t.Fatal(done, d.id, d.closed)
 		}
 		c.Shutdown()
+	}
+}
+
+type shutdownGuardImages struct {
+	mu sync.Mutex
+	fakeImages
+	afterShutdown *atomic.Bool
+	lateCalls     *atomic.Int32
+}
+
+func (d *shutdownGuardImages) ImageCall(ctx context.Context, p []byte) ([]byte, error) {
+	if d.afterShutdown.Load() {
+		d.lateCalls.Add(1)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.fakeImages.ImageCall(ctx, p)
+}
+
+func TestShutdownRejectsConcurrentAndSubsequentStartUpload(t *testing.T) {
+	bmp := testBMP()
+
+	// StartUpload after Shutdown must fail and never touch the device.
+	var afterShutdown atomic.Bool
+	var lateCalls atomic.Int32
+	d := &shutdownGuardImages{afterShutdown: &afterShutdown, lateCalls: &lateCalls}
+	c := NewClient(d)
+	c.Shutdown()
+	afterShutdown.Store(true)
+	if _, err := c.StartUpload(bmp); err == nil {
+		t.Fatal("StartUpload succeeded after Shutdown")
+	}
+	time.Sleep(10 * time.Millisecond)
+	if lateCalls.Load() != 0 {
+		t.Fatalf("unexpected ImageCall after Shutdown: %d", lateCalls.Load())
+	}
+
+	// Racing StartUpload against Shutdown must never leak a background job past Shutdown.
+	for i := 0; i < 40; i++ {
+		var closedFlag atomic.Bool
+		var late atomic.Int32
+		dev := &shutdownGuardImages{afterShutdown: &closedFlag, lateCalls: &late}
+		client := NewClient(dev)
+
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, _ = client.StartUpload(bmp)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			client.Shutdown()
+			closedFlag.Store(true)
+		}()
+		close(start)
+		wg.Wait()
+
+		// Any goroutine started before Shutdown must have completely drained before Shutdown returned.
+		if late.Load() != 0 {
+			t.Fatalf("iteration %d: %d ImageCall(s) executed after Shutdown returned", i, late.Load())
+		}
 	}
 }

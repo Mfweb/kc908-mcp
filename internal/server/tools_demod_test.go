@@ -11,6 +11,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -232,5 +234,98 @@ func TestDemodMCPTools(t *testing.T) {
 	})
 	if err != nil || !r.IsError {
 		t.Fatalf("expected sample_rate error")
+	}
+}
+
+type blockingDemodDevice struct {
+	mu sync.Mutex
+	fakeDemodDevice
+	starts      int
+	pullHit     atomic.Bool
+	pullEntered chan struct{}
+	releasePull chan struct{}
+}
+
+func (d *blockingDemodDevice) DemodStatus(ctx context.Context) (device.DemodStatusInfo, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.fakeDemodDevice.DemodStatus(ctx)
+}
+
+func (d *blockingDemodDevice) DemodStart(ctx context.Context, cfg device.DemodStartConfig) (device.DemodStatusInfo, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.starts++
+	return d.fakeDemodDevice.DemodStart(ctx, cfg)
+}
+
+func (d *blockingDemodDevice) DemodStop(ctx context.Context, sessionID uint32) (device.DemodStatusInfo, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.fakeDemodDevice.DemodStop(ctx, sessionID)
+}
+
+func (d *blockingDemodDevice) DemodPull(ctx context.Context, sessionID uint32, buf []byte) (int, device.DemodPullInfo, error) {
+	if d.pullHit.CompareAndSwap(false, true) {
+		close(d.pullEntered)
+		<-d.releasePull
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.fakeDemodDevice.DemodPull(ctx, sessionID, buf)
+}
+
+func TestDemodCaptureRejectsConcurrentSession(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	dev := &blockingDemodDevice{
+		fakeDemodDevice: fakeDemodDevice{toneHz: 1000.0},
+		pullEntered:     make(chan struct{}),
+		releasePull:     make(chan struct{}),
+	}
+	cs, cleanup := connectTestClient(t, ctx, dev)
+	defer cleanup()
+
+	type callOutcome struct {
+		res *mcp.CallToolResult
+		err error
+	}
+	firstDone := make(chan callOutcome, 1)
+	go func() {
+		res, err := cs.CallTool(ctx, &mcp.CallToolParams{
+			Name:      "demod_capture",
+			Arguments: DemodCaptureArgs{DurationMs: 100, SampleRateHz: 16000, Channels: "mono"},
+		})
+		firstDone <- callOutcome{res: res, err: err}
+	}()
+
+	select {
+	case <-dev.pullEntered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first demod_capture did not reach DemodPull")
+	}
+
+	// Second concurrent demod_capture must fail fast without calling DemodStart.
+	secondRes, secondErr := cs.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "demod_capture",
+		Arguments: DemodCaptureArgs{DurationMs: 100, SampleRateHz: 16000, Channels: "mono"},
+	})
+	close(dev.releasePull)
+
+	first := <-firstDone
+	if secondErr != nil || !secondRes.IsError {
+		t.Fatalf("expected concurrent demod_capture to be rejected as busy, got err=%v res=%+v", secondErr, secondRes)
+	}
+	if first.err != nil || first.res.IsError {
+		t.Fatalf("first demod_capture should succeed cleanly, got err=%v res=%+v", first.err, first.res)
+	}
+
+	dev.mu.Lock()
+	starts := dev.starts
+	stopped := dev.stopCalled
+	dev.mu.Unlock()
+	if starts != 1 || !stopped {
+		t.Fatalf("expected exactly 1 DemodStart and clean DemodStop, got starts=%d stopped=%v", starts, stopped)
 	}
 }
